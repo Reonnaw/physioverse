@@ -15,7 +15,7 @@ export type Rekaman = HasilKit & {
 
 const KOLOM = [
   "no", "v1", "v2", "a", "selang", "jarak", "selisih", "valid", "kalibrasi",
-  "permukaan", "berhenti",
+  "permukaan", "berhenti", "dt1", "dt2",
 ] as const;
 
 /** Persen prediksi titik berhenti meleset dari ukurannya. Positif kalau prediksinya kejauhan. */

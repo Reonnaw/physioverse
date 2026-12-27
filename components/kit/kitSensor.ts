@@ -16,6 +16,8 @@ import mqtt from "mqtt";
 
 export type HasilKit = {
   no: number;
+  dt1?: number;      // ms kartu menutupi gerbang 1. Firmware lama tidak mengirimnya
+  dt2?: number;      // ms di gerbang 2
   v1: number;        // m/s di gerbang 1
   v2: number;        // m/s di gerbang 2
   a: number;         // m/s^2
