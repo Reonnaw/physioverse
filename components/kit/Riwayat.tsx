@@ -2,14 +2,31 @@
 
 import { useState } from "react";
 import type { HasilKit } from "./kitSensor";
+import { prediksiBerhenti } from "./TitikBerhenti";
+
+export const PERMUKAAN = ["Meja", "Kain", "Papan miring"] as const;
+export type Permukaan = (typeof PERMUKAAN)[number];
+
+/** Satu dorongan beserta catatan pemain. Rekaman lama belum punya catatannya. */
+export type Rekaman = HasilKit & {
+  permukaan?: Permukaan;
+  berhenti?: number; // meter dari gerbang 2, diukur pemain
+};
 
 const KOLOM = [
   "no", "v1", "v2", "a", "selang", "jarak", "selisih", "valid", "kalibrasi",
+  "permukaan", "berhenti",
 ] as const;
+
+/** Persen prediksi titik berhenti meleset dari ukurannya. Positif kalau prediksinya kejauhan. */
+export function meleset(h: Rekaman): number | null {
+  const s = prediksiBerhenti(h);
+  return s === null || h.berhenti === undefined ? null : (s / h.berhenti - 1) * 100;
+}
 
 const kunci = (idKit: string) => `riwayatKit:${idKit}`;
 
-export function bacaRiwayat(idKit: string): HasilKit[] {
+export function bacaRiwayat(idKit: string): Rekaman[] {
   try {
     const isi: unknown = JSON.parse(localStorage.getItem(kunci(idKit)) ?? "[]");
     return Array.isArray(isi) ? isi : [];
@@ -18,7 +35,7 @@ export function bacaRiwayat(idKit: string): HasilKit[] {
   }
 }
 
-export function simpanRiwayat(idKit: string, riwayat: HasilKit[]) {
+export function simpanRiwayat(idKit: string, riwayat: Rekaman[]) {
   try {
     localStorage.setItem(kunci(idKit), JSON.stringify(riwayat));
   } catch {
@@ -26,9 +43,9 @@ export function simpanRiwayat(idKit: string, riwayat: HasilKit[]) {
   }
 }
 
-function unduhCsv(riwayat: HasilKit[]) {
-  const baris = riwayat.map((h) => KOLOM.map((k) => h[k]).join(","));
-  const isi = [KOLOM.join(","), ...baris].join("\n");
+function unduhCsv(riwayat: Rekaman[]) {
+  const baris = riwayat.map((h) => [...KOLOM.map((k) => h[k]), meleset(h)?.toFixed(2)].join(","));
+  const isi = [[...KOLOM, "meleset"].join(","), ...baris].join("\n");
   const alamat = URL.createObjectURL(new Blob([isi], { type: "text/csv" }));
   const tautan = document.createElement("a");
   tautan.href = alamat;
@@ -41,7 +58,7 @@ export default function Riwayat({
   riwayat,
   onHapus,
 }: {
-  riwayat: HasilKit[];
+  riwayat: Rekaman[];
   onHapus: () => void;
 }) {
   const [yakin, setYakin] = useState(false);

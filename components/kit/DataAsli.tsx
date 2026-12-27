@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CHAMBERS } from "@/lib/levels";
+import { accelErrorGain } from "@/lib/physics";
 import { play } from "@/lib/sfx";
 import GrafikKecepatan from "./GrafikKecepatan";
+import JarakAsli from "./JarakAsli";
 import { posisiMobil, sambungKit, type HasilKit } from "./kitSensor";
-import Riwayat, { bacaRiwayat, simpanRiwayat } from "./Riwayat";
+import Riwayat, {
+  bacaRiwayat, PERMUKAAN, simpanRiwayat, type Permukaan, type Rekaman,
+} from "./Riwayat";
 import Soal from "./Soal";
 import TitikBerhenti from "./TitikBerhenti";
 
@@ -17,6 +22,9 @@ const CONTOH: HasilKit = {
   no: 0, v1: 0.74, v2: 0.65, a: -0.3475, selang: 0.259,
   jarak: 0.18, selisih: 0, valid: true, kalibrasi: true, demo: true,
 };
+
+// Galat 1% di kecepatan sudah jadi 10% di percepatan, batas yang masih mau diterima di uji akurasi.
+const GALAT_MAKS = 10;
 
 const rapikan = (id: string) => id.trim().toLowerCase();
 const idSah = (id: string) => /^kit-[0-9a-f]{6}$/.test(id);
@@ -47,25 +55,35 @@ export default function DataAsli({
   const [ketikan, setKetikan] = useState(() => idAwal || idTersimpan());
   const [idKit, setIdKit] = useState(() => (idSah(rapikan(idAwal)) ? rapikan(idAwal) : null));
   const [tersambung, setTersambung] = useState(false);
-  const [hasil, setHasil] = useState<HasilKit | null>(null);
+  const [hasil, setHasil] = useState<Rekaman | null>(null);
   const [riwayat, setRiwayat] = useState(() => (idKit ? bacaRiwayat(idKit) : []));
   // Bertambah tiap dorongan, supaya soalnya mulai dari awal walau angkanya sama.
   const [ke, setKe] = useState(0);
   const [terjawab, setTerjawab] = useState(false);
+  const [terprediksi, setTerprediksi] = useState(false);
+  // Sengaja tanpa pilihan awal, supaya tidak ada dorongan yang tercatat di permukaan yang salah.
+  const [permukaan, setPermukaan] = useState<Permukaan>();
 
   // Supaya sambungan tidak diulang tiap kali halaman induk dirender.
   const kirim = useRef(onData);
   useEffect(() => {
     kirim.current = onData;
   }, [onData]);
+  // Sama, supaya mengganti permukaan tidak memutus sambungan.
+  const permukaanKini = useRef(permukaan);
+  useEffect(() => {
+    permukaanKini.current = permukaan;
+  }, [permukaan]);
 
   function terima(h: HasilKit) {
     // Siapa pun bisa mengirim ke broker publik, jadi gerakan yang mustahil diabaikan.
     if (h.selang <= 0 || posisiMobil(h, h.selang) <= 0) return;
-    setHasil(h);
+    const rekaman: Rekaman = h.demo ? h : { ...h, permukaan: permukaanKini.current };
+    setHasil(rekaman);
     setKe((n) => n + 1);
     setTerjawab(false);
-    if (!h.demo) setRiwayat((lama) => [...lama, h]);
+    setTerprediksi(false);
+    if (!h.demo) setRiwayat((lama) => [...lama, rekaman]);
     if (h.valid) kirim.current(h);
   }
 
@@ -83,6 +101,15 @@ export default function DataAsli({
   useEffect(() => {
     if (idKit) simpanRiwayat(idKit, riwayat);
   }, [idKit, riwayat]);
+
+  function catatBerhenti(berhenti: number) {
+    if (!hasil) return;
+    const baru = { ...hasil, berhenti };
+    setHasil(baru);
+    setRiwayat((lama) => lama.map((h) => (h === hasil ? baru : h)));
+  }
+
+  const galat = hasil ? accelErrorGain(hasil.v1, hasil.v2) : 0;
 
   const idRapi = rapikan(ketikan);
   const idBenar = idSah(idRapi);
@@ -142,6 +169,36 @@ export default function DataAsli({
         </p>
       </form>
 
+      {idKit && (
+        <div className="grid gap-2">
+          <p id="permukaan" className="tag">Permukaan</p>
+          <div role="group" aria-labelledby="permukaan" className="hud grid grid-cols-3 gap-1 p-1">
+            {PERMUKAAN.map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={permukaan === p}
+                onClick={() => {
+                  play("move");
+                  setPermukaan(p);
+                }}
+                className={`rounded-md py-2.5 text-[13px] transition-colors duration-500 ease-settle ${
+                  permukaan === p ? "bg-graphite-hi" : "text-ash hover:text-starlight"
+                }`}
+                style={permukaan === p ? { color: CHAMBERS.kinetics.tint } : undefined}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+          <p className="text-[12px] leading-relaxed text-ash">
+            {permukaan
+              ? "Dicatat untuk dorongan berikutnya."
+              : "Pilih sebelum mendorong, supaya tercatat di CSV."}
+          </p>
+        </div>
+      )}
+
       {hasil && !hasil.valid && (
         <p role="alert" className="border-l border-oxide pl-4 text-[14px] leading-relaxed text-oxide">
           Datanya belum konsisten (selisih {hasil.selisih.toFixed(1)}%). Ulangi dorongannya.
@@ -155,6 +212,7 @@ export default function DataAsli({
               className={`chip ${hasil.demo ? "[--tint:var(--color-champagne)]" : "[--tint:var(--color-quantum)]"}`}
             >
               {hasil.demo ? "Data contoh" : `Dorongan ke-${hasil.no}`}
+              {hasil.permukaan && ` · ${hasil.permukaan}`}
             </span>
             {!hasil.demo && !hasil.kalibrasi && (
               <span className="text-[12px] text-oxide">Kit belum dikalibrasi</span>
@@ -166,6 +224,15 @@ export default function DataAsli({
             <Bacaan nama="v₂" nilai={hasil.v2} satuan="m/s" />
             <Bacaan nama="t" nilai={hasil.selang} satuan="s" />
           </dl>
+
+          {!hasil.demo && galat > GALAT_MAKS && (
+            <p role="alert" className="border-l border-oxide pl-4 text-[14px] leading-relaxed text-oxide">
+              v₁ dan v₂ terlalu mirip
+              {Number.isFinite(galat) &&
+                `: galat 1% di kecepatan jadi sekitar ${galat.toFixed(0)}% di percepatan`}
+              . Coba dorong lebih pelan.
+            </p>
+          )}
 
           <Soal
             tanya="Berapa percepatannya (m/s²)?"
@@ -184,8 +251,12 @@ export default function DataAsli({
           {terjawab && (
             <>
               <GrafikKecepatan hasil={hasil} />
-              <TitikBerhenti hasil={hasil} />
+              <TitikBerhenti hasil={hasil} onBenar={() => setTerprediksi(true)} />
             </>
+          )}
+
+          {riwayat.includes(hasil) && (
+            <JarakAsli hasil={hasil} terprediksi={terprediksi} onSimpan={catatBerhenti} />
           )}
         </div>
       )}

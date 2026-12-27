@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  accelErrorGain,
   apoapsis,
   arc,
   circularSpeed,
@@ -66,6 +67,13 @@ test("stoppingDistance: v² = 2as saat kecepatan akhirnya nol", () => {
   near(0.65 ** 2 + 2 * -0.3475 * s, 0);
   near(s, 0.608, 1e-3);
   assert.equal(stoppingDistance(0.65, 0), Infinity);
+});
+
+test("accelErrorGain: makin mirip kedua kecepatannya, makin besar galat percepatannya", () => {
+  near(accelErrorGain(0.74, 0.65), 10.94, 0.01);
+  near(accelErrorGain(0.65, 0.74), accelErrorGain(0.74, 0.65));
+  assert.ok(accelErrorGain(0.5, 0.353) < 5);
+  assert.equal(accelErrorGain(0.5, 0.5), Infinity);
 });
 
 test("fringeSpacing: Δy = λL/d, dan skalanya benar", () => {

@@ -50,6 +50,10 @@ export function glbb(v0: number, accel: number, distance: number) {
 export const stoppingDistance = (v: number, slowing: number) => v ** 2 / (2 * slowing);
 
 
+/** How many percent a random 1% error in both gate speeds puts on the acceleration between them. */
+export const accelErrorGain = (v1: number, v2: number) => Math.hypot(v1, v2) / Math.abs(v2 - v1);
+
+
 export function fringeSpacing(wavelengthNm: number, screenM: number, slitMm: number) {
   return (wavelengthNm * 1e-9 * screenM) / (slitMm * 1e-3);
 }
